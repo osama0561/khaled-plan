@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>خطة خالد — تفاوض التطبيق مع الشركة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  html, body, #root { font-family: 'Cairo', system-ui, sans-serif; background:#f8fafc; color:#111; }
+  .card { box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04); }
+  .btn-primary { background:#1e3a8a; color:#fff; }
+  .btn-primary:hover { background:#1e40af; }
+  .err { border-color:#dc2626 !important; box-shadow:0 0 0 3px rgba(220,38,38,0.15); }
+  textarea, input, select { font-family:inherit; }
+  details > summary { list-style:none; cursor:pointer; }
+  details > summary::-webkit-details-marker { display:none; }
+  .chev { transition: transform .2s; }
+  details[open] .chev { transform: rotate(90deg); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useMemo } = React;
+
+const STORAGE_KEY = 'khaled_plan_v1';
+
+const CURRENCIES = ['SAR','USD','AED','CNY'];
+
+// Field definitions ---------------------------------------------------------
+// type: number | text | textarea | select | multi | branchTable | tasksTable | kpisTable
+const STAGES = [
+  {
+    id: 1,
+    title: 'المرحلة 1: العائد المالي للشركة',
+    fields: [
+      { id:'q1',  required:true,  type:'number',   label:'كم طلب شحن/تخليص الشركة تعالج شهرياً اليوم؟ (متوسط آخر 6 أشهر)' },
+      { id:'q2',  required:true,  type:'branches', label:'كم كل فرع لحاله؟' },
+      { id:'q3',  required:true,  type:'amountCcy',label:'متوسط قيمة الطلب الواحد' },
+      { id:'q4',  required:true,  type:'staffTable', label:'كم موظف تشغيلي في كل فرع، ومتوسط الراتب الشهري؟' },
+      { id:'q5',  required:true,  type:'tasksTable', label:'اذكر 3 مهام يومية الموظف يسويها — كم دقيقة قبل التطبيق وكم بعده' },
+      { id:'q6',  required:true,  type:'number',   label:'كم ساعة موظف واحد يصرف أسبوعياً على المهام اللي التطبيق صار يسويها؟' },
+      { id:'q7',  required:false, type:'errorsPair', label:'كم خطأ بشري كان يحصل شهرياً قبل التطبيق؟ وكم بعده؟', hint:'لو ما عندك رقم دقيق، اتركها فاضية' },
+      { id:'q8',  required:true,  type:'number',   label:'لو الشركة تبغى تعالج نفس الحجم بدون التطبيق، كم موظف إضافي تحتاج توظف؟' },
+      { id:'q9',  required:true,  type:'number',   label:'التطبيق يخلي الفرع يستوعب كم طلب إضافي شهرياً بدون توظيف؟' },
+      { id:'q10', required:false, type:'number',   label:'كم كلّفت أخطاء التشغيل الشركة في آخر سنة (تقديري)؟' },
+      { id:'q11', required:false, type:'textarea', label:'كم عميل خسرتوه قبل التطبيق بسبب بطء الرد أو التخليص؟ (اذكر حالات لو عندك)' },
+    ]
+  },
+  {
+    id: 2,
+    title: 'المرحلة 2: خطة التشغيل التجريبي',
+    fields: [
+      { id:'q12', required:true, type:'textarea', label:'ليش تبدأ بالسعودية وليس الإمارات أو الصين؟' },
+      { id:'q13', required:true, type:'textarea', label:'ما المهام الـ3-5 الأولى اللي التطبيق راح يغطيها في الفرع السعودي؟' },
+      { id:'q14', required:true, type:'twoText', label:'مين الموظف اللي راح يستخدم التطبيق يومياً في السعودية؟ ومين يقيس الأرقام أسبوعياً؟', labels:['الموظف اليومي','من يقيس الأرقام أسبوعياً'] },
+      { id:'q15', required:true, type:'textarea', label:'ايش الفرق التشغيلي بين الفرع السعودي والإماراتي؟ هل يحتاج التطبيق تعديلات؟ كم تقريباً؟' },
+      { id:'q16', required:false, type:'text', label:'مين نقطة التواصل في الإمارات؟' },
+      { id:'q17', required:false, type:'textarea', label:'الفرع الصيني — يحتاج واجهة بالصينية؟ فيه عوائق تنظيمية؟' },
+      { id:'q18', required:true, type:'select', options:['الصاحب الصيني','خالد بيسافر','غير محدد'], label:'صاحب الشركة الصيني بيدير النشر في الصين بنفسه أو خالد بيسافر؟' },
+      { id:'q19', required:true, type:'kpisTable', label:'مؤشرات الأداء (KPIs) للمرحلة التجريبية — الوضع الحالي مقابل الهدف بعد 3 شهور' },
+    ]
+  },
+  {
+    id: 3,
+    title: 'المرحلة 3: ملكية التطبيق والصيانة',
+    fields: [
+      { id:'q20', required:true, type:'select', options:['داخل وقت العمل','خارج وقت العمل','مختلط'], label:'التطبيق بُني في وقت العمل أو خارجه؟' },
+      { id:'q21', required:true, type:'select', options:['جهاز شخصي','جهاز الشركة','مختلط'], label:'على أي جهاز بُني؟' },
+      { id:'q22', required:true, type:'select', options:['نعم','لا','جزئياً'], label:'بيانات التطبيق تجي من قاعدة بيانات الشركة؟' },
+      { id:'q23', required:true, type:'multi', options:['سيرفر الشركة','حساب خالد الشخصي (AWS/Google)','يربط أنظمة الشركة عبر API فقط','لا أعرف'], label:'مكوّنات التطبيق منشورة وين؟ (اختيار متعدد)' },
+      { id:'q24', required:true, type:'select', options:['نعم — وفيه بند ملكية','نعم — بدون بند ملكية','لا يوجد عقد مكتوب','لا أعرف'], label:'هل عندك عقد عمل مكتوب مع الشركة يذكر الملكية الفكرية؟' },
+      { id:'q25', required:true, type:'number', label:'بعد النشر، كم ساعة شهرياً متوقع تصرف على الصيانة والتطوير؟' },
+      { id:'q26', required:false, type:'text', label:'مين بيدرب الموظفين في الإمارات والصين؟' },
+    ]
+  },
+  {
+    id: 4,
+    title: 'المرحلة 4: ايش خالد يبغى يطلب',
+    fields: [
+      { id:'q27', required:true, type:'select',
+        options:[
+          'نسبة من التوفير السنوي (10-20%)',
+          'مكافأة مقطوعة عند التسليم + راتب صيانة شهري',
+          'حصة شراكة في الشركة أو خط أعمال جديد',
+          'رفع راتب + بونص سنوي'
+        ],
+        label:'أي هيكل مالي تميل له؟' },
+      { id:'q28', required:false, type:'text', label:'لو اخترت نسبة أو مكافأة، كم الرقم اللي تشوفه عادل؟' },
+      { id:'q29', required:true, type:'q29', label:'السؤال الحاسم: لو الصيني عرض عليك 50 ألف ريال مقطوعة وانتهى الموضوع — تقبل؟' },
+      { id:'q30', required:true, type:'textarea', label:'ايش الحد الأدنى الحقيقي اللي تقبله؟ (رقم أو هيكل)' },
+    ]
+  }
+];
+
+const ALL_FIELDS = STAGES.flatMap(s => s.fields);
+const REQUIRED_IDS = ALL_FIELDS.filter(f => f.required).map(f => f.id);
+
+// initial answers shape
+function blankAnswers() {
+  const a = {};
+  ALL_FIELDS.forEach(f => {
+    switch (f.type) {
+      case 'branches':   a[f.id] = { sa:'', ae:'', cn:'' }; break;
+      case 'amountCcy':  a[f.id] = { amount:'', currency:'SAR' }; break;
+      case 'staffTable': a[f.id] = { sa:{count:'',salary:''}, ae:{count:'',salary:''}, cn:{count:'',salary:''} }; break;
+      case 'tasksTable': a[f.id] = [
+        {task:'', before:'', after:''},
+        {task:'', before:'', after:''},
+        {task:'', before:'', after:''},
+      ]; break;
+      case 'errorsPair': a[f.id] = { before:'', after:'' }; break;
+      case 'kpisTable':  a[f.id] = {
+        time:{current:'', target:''},
+        orders:{current:'', target:''},
+        errors:{current:'', target:''},
+      }; break;
+      case 'twoText':    a[f.id] = ['','']; break;
+      case 'multi':      a[f.id] = []; break;
+      case 'q29':        a[f.id] = { choice:'', note:'' }; break;
+      case 'number':     a[f.id] = ''; break;
+      default:           a[f.id] = '';
+    }
+  });
+  return a;
+}
+
+// Validation: returns first missing required field id or null
+function isFilled(field, val) {
+  if (val === undefined || val === null) return false;
+  switch (field.type) {
+    case 'branches':   return val.sa !== '' && val.ae !== '' && val.cn !== '';
+    case 'amountCcy':  return val.amount !== '' && !!val.currency;
+    case 'staffTable':
+      return ['sa','ae','cn'].every(k => val[k].count !== '' && val[k].salary !== '');
+    case 'tasksTable':
+      return val.length === 3 && val.every(r => r.task.trim() && r.before !== '' && r.after !== '');
+    case 'errorsPair': return val.before !== '' && val.after !== '';
+    case 'kpisTable':
+      return ['time','orders','errors'].every(k => val[k].current !== '' && val[k].target !== '');
+    case 'twoText':    return val[0].trim() && val[1].trim();
+    case 'multi':      return val.length > 0;
+    case 'q29':        return !!val.choice;
+    case 'textarea':
+    case 'text':       return String(val).trim().length > 0;
+    case 'number':     return String(val).trim().length > 0;
+    case 'select':     return !!val;
+    default:           return !!val;
+  }
+}
+
+function fieldFilledForProgress(field, val) {
+  if (field.required) return isFilled(field, val);
+  // for optional, count as filled if any non-empty
+  if (val == null) return false;
+  if (typeof val === 'string') return val.trim().length > 0;
+  if (Array.isArray(val)) return val.length > 0 && val.some(v => v && (typeof v === 'string' ? v.trim() : true));
+  if (typeof val === 'object') {
+    return Object.values(val).some(v =>
+      v && (typeof v === 'string' ? v.trim() : (typeof v === 'object' ? Object.values(v).some(x=>String(x).trim()) : true))
+    );
+  }
+  return false;
+}
+
+// ---------- Field renderers -----------
+function Label({ field }) {
+  return (
+    <div className="mb-2 flex items-start gap-1">
+      <span className="font-semibold text-[#111] text-base leading-relaxed">{field.label}</span>
+      {field.required ? <span className="text-red-500 mt-0.5">*</span> : <span className="text-xs text-[#9ca3af] mr-1">(اختياري)</span>}
+    </div>
+  );
+}
+
+function HintRow({ field }) {
+  if (!field.hint) return null;
+  return <div className="text-xs text-[#6b7280] mb-2">{field.hint}</div>;
+}
+
+const inputBase = "w-full rounded-md border border-gray-300 px-3 py-2 text-base bg-white focus:outline-none focus:border-[#1e3a8a] focus:ring-2 focus:ring-[#1e3a8a]/20";
+
+function FieldRenderer({ field, value, onChange, errored }) {
+  const cls = `${inputBase} ${errored ? 'err':''}`;
+
+  switch (field.type) {
+    case 'number':
+      return <input type="number" inputMode="decimal" className={cls} value={value} onChange={e=>onChange(e.target.value)} />;
+    case 'text':
+      return <input type="text" className={cls} value={value} onChange={e=>onChange(e.target.value)} />;
+    case 'textarea':
+      return <textarea rows={4} className={cls} value={value} onChange={e=>onChange(e.target.value)} />;
+    case 'select':
+      return (
+        <select className={cls} value={value} onChange={e=>onChange(e.target.value)}>
+          <option value="">— اختر —</option>
+          {field.options.map(o => <option key={o} value={o}>{o}</option>)}
+        </select>
+      );
+    case 'multi':
+      return (
+        <div className={`space-y-2 rounded-md p-3 border ${errored ? 'err' : 'border-gray-200'} bg-gray-50`}>
+          {field.options.map(o => {
+            const checked = value.includes(o);
+            return (
+              <label key={o} className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={checked}
+                  onChange={() => {
+                    const next = checked ? value.filter(v=>v!==o) : [...value, o];
+                    onChange(next);
+                  }}
+                  className="w-4 h-4 accent-[#1e3a8a]" />
+                <span>{o}</span>
+              </label>
+            );
+          })}
+        </div>
+      );
+    case 'branches':
+      return (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {[['sa','السعودية'],['ae','الإمارات'],['cn','الصين']].map(([k,lab]) => (
+            <div key={k}>
+              <div className="text-sm text-[#6b7280] mb-1">{lab}</div>
+              <input type="number" className={cls} value={value[k]} onChange={e=>onChange({...value,[k]:e.target.value})} />
+            </div>
+          ))}
+        </div>
+      );
+    case 'amountCcy':
+      return (
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2">
+            <div className="text-sm text-[#6b7280] mb-1">القيمة</div>
+            <input type="number" className={cls} value={value.amount} onChange={e=>onChange({...value, amount:e.target.value})} />
+          </div>
+          <div>
+            <div className="text-sm text-[#6b7280] mb-1">العملة</div>
+            <select className={cls} value={value.currency} onChange={e=>onChange({...value, currency:e.target.value})}>
+              {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+        </div>
+      );
+    case 'staffTable': {
+      const rows = [['sa','السعودية'],['ae','الإمارات'],['cn','الصين']];
+      return (
+        <div className={`rounded-md border ${errored?'err':'border-gray-200'} overflow-hidden`}>
+          <div className="hidden md:grid md:grid-cols-3 bg-gray-100 text-sm font-semibold text-[#374151]">
+            <div className="p-2">الفرع</div><div className="p-2">عدد الموظفين</div><div className="p-2">متوسط الراتب</div>
+          </div>
+          {rows.map(([k,lab]) => (
+            <div key={k} className="md:grid md:grid-cols-3 border-t border-gray-100 p-2 md:p-0">
+              <div className="md:p-2 font-medium">{lab}</div>
+              <div className="md:p-2">
+                <div className="md:hidden text-xs text-[#6b7280] mt-2">عدد الموظفين</div>
+                <input type="number" className={inputBase} value={value[k].count}
+                  onChange={e=>onChange({...value, [k]:{...value[k], count:e.target.value}})} />
+              </div>
+              <div className="md:p-2">
+                <div className="md:hidden text-xs text-[#6b7280] mt-2">متوسط الراتب</div>
+                <input type="number" className={inputBase} value={value[k].salary}
+                  onChange={e=>onChange({...value, [k]:{...value[k], salary:e.target.value}})} />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'tasksTable':
+      return (
+        <div className={`rounded-md border ${errored?'err':'border-gray-200'} overflow-hidden`}>
+          <div className="hidden md:grid md:grid-cols-12 bg-gray-100 text-sm font-semibold text-[#374151]">
+            <div className="p-2 col-span-6">المهمة</div>
+            <div className="p-2 col-span-3">دقائق قبل</div>
+            <div className="p-2 col-span-3">دقائق بعد</div>
+          </div>
+          {value.map((row, i) => (
+            <div key={i} className="md:grid md:grid-cols-12 border-t border-gray-100 p-2 md:p-0 space-y-2 md:space-y-0">
+              <div className="md:p-2 md:col-span-6">
+                <div className="md:hidden text-xs text-[#6b7280]">المهمة {i+1}</div>
+                <input type="text" className={inputBase} value={row.task}
+                  onChange={e=>{ const v=[...value]; v[i]={...v[i],task:e.target.value}; onChange(v); }} />
+              </div>
+              <div className="md:p-2 md:col-span-3">
+                <div className="md:hidden text-xs text-[#6b7280]">دقائق قبل</div>
+                <input type="number" className={inputBase} value={row.before}
+                  onChange={e=>{ const v=[...value]; v[i]={...v[i],before:e.target.value}; onChange(v); }} />
+              </div>
+              <div className="md:p-2 md:col-span-3">
+                <div className="md:hidden text-xs text-[#6b7280]">دقائق بعد</div>
+                <input type="number" className={inputBase} value={row.after}
+                  onChange={e=>{ const v=[...value]; v[i]={...v[i],after:e.target.value}; onChange(v); }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    case 'errorsPair':
+      return (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div className="text-sm text-[#6b7280] mb-1">قبل التطبيق (شهرياً)</div>
+            <input type="number" className={inputBase} value={value.before} onChange={e=>onChange({...value, before:e.target.value})} />
+          </div>
+          <div>
+            <div className="text-sm text-[#6b7280] mb-1">بعد التطبيق (شهرياً)</div>
+            <input type="number" className={inputBase} value={value.after} onChange={e=>onChange({...value, after:e.target.value})} />
+          </div>
+        </div>
+      );
+    case 'kpisTable': {
+      const rows = [
+        ['time','توفير وقت الموظف (ساعات/أسبوع)'],
+        ['orders','عدد الطلبات المعالجة شهرياً'],
+        ['errors','نسبة الأخطاء %'],
+      ];
+      return (
+        <div className={`rounded-md border ${errored?'err':'border-gray-200'} overflow-hidden`}>
+          <div className="hidden md:grid md:grid-cols-3 bg-gray-100 text-sm font-semibold text-[#374151]">
+            <div className="p-2">المؤشر</div><div className="p-2">الوضع الحالي</div><div className="p-2">الهدف بعد 3 شهور</div>
+          </div>
+          {rows.map(([k,lab]) => (
+            <div key={k} className="md:grid md:grid-cols-3 border-t border-gray-100 p-2 md:p-0 space-y-2 md:space-y-0">
+              <div className="md:p-2 font-medium">{lab}</div>
+              <div className="md:p-2">
+                <div className="md:hidden text-xs text-[#6b7280]">الحالي</div>
+                <input type="number" className={inputBase} value={value[k].current}
+                  onChange={e=>onChange({...value,[k]:{...value[k],current:e.target.value}})} />
+              </div>
+              <div className="md:p-2">
+                <div className="md:hidden text-xs text-[#6b7280]">الهدف</div>
+                <input type="number" className={inputBase} value={value[k].target}
+                  onChange={e=>onChange({...value,[k]:{...value[k],target:e.target.value}})} />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'twoText':
+      return (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {[0,1].map(i => (
+            <div key={i}>
+              <div className="text-sm text-[#6b7280] mb-1">{field.labels[i]}</div>
+              <input type="text" className={inputBase} value={value[i]}
+                onChange={e=>{ const v=[...value]; v[i]=e.target.value; onChange(v); }} />
+            </div>
+          ))}
+        </div>
+      );
+    case 'q29':
+      return (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {['نعم','لا','يعتمد'].map(opt => (
+              <button key={opt} type="button"
+                onClick={()=>onChange({...value, choice:opt})}
+                className={`px-4 py-2 rounded-md border ${value.choice===opt ? 'bg-[#1e3a8a] text-white border-[#1e3a8a]':'bg-white text-[#111] border-gray-300 hover:border-[#1e3a8a]'}`}>
+                {opt}
+              </button>
+            ))}
+          </div>
+          <div>
+            <div className="text-sm text-[#6b7280] mb-1">توضيح</div>
+            <textarea rows={3} className={inputBase} value={value.note}
+              onChange={e=>onChange({...value, note:e.target.value})} />
+          </div>
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
+// ---------- Report builder -----------
+function todayISO() {
+  const d = new Date();
+  return d.toISOString().slice(0,10);
+}
+
+function buildReport(a) {
+  const ccy = a.q3?.currency || 'SAR';
+  const salarySum = ['sa','ae','cn'].reduce((s,k)=> s + (Number(a.q4[k].count||0) * Number(a.q4[k].salary||0)), 0);
+  const totalStaff = ['sa','ae','cn'].reduce((s,k)=> s + Number(a.q4[k].count||0), 0);
+  const avgSalary = totalStaff ? salarySum/totalStaff : 0;
+  const extraStaffAvoided = Number(a.q8||0);
+  const errCostSaved = Number(a.q10||0);
+  const annualSaving = (extraStaffAvoided * avgSalary * 12) + errCostSaved;
+
+  const staffTable = `| الفرع | عدد الموظفين | متوسط الراتب |
+|------|------|------|
+| السعودية | ${a.q4.sa.count||'-'} | ${a.q4.sa.salary||'-'} |
+| الإمارات | ${a.q4.ae.count||'-'} | ${a.q4.ae.salary||'-'} |
+| الصين | ${a.q4.cn.count||'-'} | ${a.q4.cn.salary||'-'} |`;
+
+  const tasksTable = `| المهمة | دقائق قبل | دقائق بعد |
+|------|------|------|
+${a.q5.map(r=>`| ${r.task||'-'} | ${r.before||'-'} | ${r.after||'-'} |`).join('\n')}`;
+
+  const kpiTable = `| المؤشر | الحالي | الهدف |
+|------|------|------|
+| توفير وقت الموظف (ساعات/أسبوع) | ${a.q19.time.current||'-'} | ${a.q19.time.target||'-'} |
+| عدد الطلبات المعالجة شهرياً | ${a.q19.orders.current||'-'} | ${a.q19.orders.target||'-'} |
+| نسبة الأخطاء % | ${a.q19.errors.current||'-'} | ${a.q19.errors.target||'-'} |`;
+
+  // Risk evaluation
+  const risks = [];
+  if (a.q20==='داخل وقت العمل') risks.push('بُني في وقت العمل');
+  if (a.q20==='مختلط') risks.push('بُني جزئياً في وقت العمل');
+  if (a.q21==='جهاز الشركة') risks.push('استُخدم جهاز الشركة');
+  if (a.q21==='مختلط') risks.push('استُخدم جهاز الشركة جزئياً');
+  if (a.q22==='نعم' || a.q22==='جزئياً') risks.push('يستخدم بيانات قاعدة بيانات الشركة');
+  if (a.q24==='نعم — بدون بند ملكية') risks.push('عقد بدون بند ملكية فكرية');
+  if (a.q24==='لا يوجد عقد مكتوب') risks.push('لا يوجد عقد مكتوب');
+  if (a.q24==='لا أعرف') risks.push('وضع العقد غير واضح');
+
+  let riskLevel = 'منخفضة';
+  if (risks.length >= 3) riskLevel = 'عالية';
+  else if (risks.length === 2) riskLevel = 'متوسطة';
+  else if (risks.length === 1) riskLevel = 'منخفضة-متوسطة';
+
+  const riskBlock = risks.length
+    ? `مستوى المخاطرة: ${riskLevel}\nالعوامل: ${risks.join(' / ')}\nالتوصية: وثّق ملكيتك الفكرية كتابياً قبل أي تفاوض، وحدد بوضوح ما هو ملكك (الكود، الأفكار، المنهجية).`
+    : `مستوى المخاطرة: منخفضة\nالعوامل: لا توجد إشارات قانونية واضحة من الإجابات.`;
+
+  return `خطة خالد — تفاوض التطبيق مع الشركة
+التاريخ: ${todayISO()}
+
+═══════════════════════════════════
+المرحلة 1: العائد المالي
+═══════════════════════════════════
+• حجم الطلبات الشهري: ${a.q1||'-'} طلب
+• توزيع الفروع: السعودية ${a.q2.sa||'-'} / الإمارات ${a.q2.ae||'-'} / الصين ${a.q2.cn||'-'}
+• متوسط قيمة الطلب: ${a.q3.amount||'-'} ${ccy}
+
+الموظفون والرواتب:
+${staffTable}
+
+المهام الـ3 الرئيسية (قبل/بعد):
+${tasksTable}
+
+• ساعات موفّرة أسبوعياً لكل موظف: ${a.q6||'-'}
+• الأخطاء قبل/بعد: ${a.q7.before||'-'} / ${a.q7.after||'-'} ${(!a.q7.before && !a.q7.after) ? '(غير متوفر)' : ''}
+• عدد الموظفين الإضافيين المُستغنى عنهم: ${a.q8||'-'}
+• سعة النمو الإضافية شهرياً: ${a.q9||'-'} طلب
+• تكلفة الأخطاء السنوية المُوفّرة: ${a.q10 || '(غير متوفر)'}
+• ملاحظات على فقد العملاء: ${a.q11 || '(لا يوجد)'}
+
+التوفير السنوي المُقدّر (حساب تلقائي):
+= (${extraStaffAvoided} موظف × ${Math.round(avgSalary)} متوسط راتب × 12 شهر) + ${errCostSaved} تكلفة أخطاء
+= ${Math.round(annualSaving).toLocaleString('en-US')} ${ccy}
+
+═══════════════════════════════════
+المرحلة 2: خطة التشغيل التجريبي
+═══════════════════════════════════
+• ليش السعودية أولاً:
+${a.q12}
+
+• المهام الأولى في الفرع السعودي:
+${a.q13}
+
+• الموظف اليومي: ${a.q14[0]}
+• من يقيس الأرقام أسبوعياً: ${a.q14[1]}
+
+• الفرق بين السعودي والإماراتي والتعديلات المطلوبة:
+${a.q15}
+
+• نقطة التواصل في الإمارات: ${a.q16||'(غير محدد)'}
+• ملاحظات الفرع الصيني: ${a.q17||'(لا يوجد)'}
+• إدارة النشر في الصين: ${a.q18}
+
+KPIs الفرع السعودي (3 شهور):
+${kpiTable}
+
+═══════════════════════════════════
+المرحلة 3: الملكية والصيانة
+═══════════════════════════════════
+• وقت البناء: ${a.q20}
+• الجهاز: ${a.q21}
+• بيانات الشركة: ${a.q22}
+• مكان النشر: ${a.q23.length ? a.q23.join(' / ') : '-'}
+• حالة عقد الملكية الفكرية: ${a.q24}
+• ساعات الصيانة الشهرية المتوقعة: ${a.q25||'-'}
+• من يدرب الإمارات والصين: ${a.q26||'(غير محدد)'}
+
+تقييم المخاطر القانونية (حساب تلقائي):
+${riskBlock}
+
+═══════════════════════════════════
+المرحلة 4: الموقف التفاوضي
+═══════════════════════════════════
+• الهيكل المُفضّل: ${a.q27}
+• الرقم المُقترح: ${a.q28||'(غير محدد)'}
+• موقف من عرض 50 ألف: ${a.q29.choice} — ${a.q29.note||'(بدون توضيح)'}
+• الحد الأدنى:
+${a.q30}
+
+═══════════════════════════════════
+تم التوليد من: خطة خالد — تفاوض التطبيق
+`;
+}
+
+// ---------- App -----------
+function App() {
+  const [answers, setAnswers] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        // merge with blank to handle schema changes
+        const base = blankAnswers();
+        Object.keys(base).forEach(k => { if (parsed[k] !== undefined) base[k] = parsed[k]; });
+        return base;
+      }
+    } catch (e) {}
+    return blankAnswers();
+  });
+  const [errorIds, setErrorIds] = useState(new Set());
+  const [report, setReport] = useState('');
+  const [copied, setCopied] = useState(false);
+  const cardRefs = useRef({});
+  const reportRef = useRef(null);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(answers));
+  }, [answers]);
+
+  const totalRequired = REQUIRED_IDS.length;
+  const filledRequired = REQUIRED_IDS.filter(id => {
+    const f = ALL_FIELDS.find(x=>x.id===id);
+    return isFilled(f, answers[id]);
+  }).length;
+  const totalFilled = ALL_FIELDS.filter(f => fieldFilledForProgress(f, answers[f.id])).length;
+  const pct = Math.round((totalFilled / ALL_FIELDS.length) * 100);
+
+  function update(id, val) {
+    setAnswers(prev => ({ ...prev, [id]: val }));
+    if (errorIds.has(id)) {
+      const next = new Set(errorIds); next.delete(id); setErrorIds(next);
+    }
+  }
+
+  function handleReset() {
+    if (!confirm('متأكد تبغى تمسح كل الإجابات وتبدأ من جديد؟')) return;
+    setAnswers(blankAnswers());
+    setErrorIds(new Set());
+    setReport('');
+    setCopied(false);
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  function handleGenerate() {
+    const missing = ALL_FIELDS.filter(f => f.required && !isFilled(f, answers[f.id]));
+    if (missing.length) {
+      const ids = new Set(missing.map(m=>m.id));
+      setErrorIds(ids);
+      const first = missing[0];
+      const el = cardRefs.current[first.id];
+      if (el) el.scrollIntoView({behavior:'smooth', block:'center'});
+      setReport('');
+      return;
+    }
+    setErrorIds(new Set());
+    const text = buildReport(answers);
+    setReport(text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(()=> {
+        setCopied(true);
+        setTimeout(()=>setCopied(false), 3000);
+      }).catch(()=> setCopied(false));
+    }
+    setTimeout(()=> {
+      if (reportRef.current) reportRef.current.scrollIntoView({behavior:'smooth', block:'start'});
+    }, 100);
+  }
+
+  function copyAgain() {
+    if (!report) return;
+    navigator.clipboard.writeText(report).then(()=>{
+      setCopied(true);
+      setTimeout(()=>setCopied(false), 3000);
+    });
+  }
+
+  // Show sticky generate button starting from stage 2
+  const showSticky = totalFilled >= STAGES[0].fields.length;
+
+  return (
+    <div className="min-h-screen pb-32">
+      <div className="max-w-3xl mx-auto px-4 py-6">
+
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111] leading-tight">خطة خالد — تفاوض التطبيق مع الشركة</h1>
+          <button onClick={handleReset}
+            className="shrink-0 text-sm border border-gray-300 hover:border-red-400 hover:text-red-600 text-[#6b7280] rounded-md px-3 py-1.5">
+            مسح والبدء من جديد
+          </button>
+        </div>
+        <p className="text-[#6b7280] mb-4 leading-relaxed">
+          جاوب على الأسئلة هذي بهدوء وبأرقام حقيقية. لما تخلص، اضغط على زر "توليد التقرير" في الأخير، وانسخ النتيجة وأرسلها لأبو عبدالله.
+        </p>
+
+        {/* Progress */}
+        <div className="mb-6">
+          <div className="flex justify-between text-sm text-[#6b7280] mb-1">
+            <span>تقدمك</span>
+            <span>{totalFilled} من {ALL_FIELDS.length} ({pct}%) — مطلوب: {filledRequired}/{totalRequired}</span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+            <div className="h-2 bg-[#1e3a8a] transition-all" style={{width: pct+'%'}}></div>
+          </div>
+        </div>
+
+        {/* Stages */}
+        {STAGES.map((stage, sIdx) => (
+          <details key={stage.id} open={sIdx === 0} className="mb-6 bg-white rounded-lg card border border-gray-100">
+            <summary className="px-4 py-3 flex items-center gap-2 border-b border-gray-100">
+              <span className="chev text-[#1e3a8a] text-lg">›</span>
+              <span className="text-lg sm:text-xl font-bold text-[#1e3a8a]">{stage.title}</span>
+            </summary>
+            <div className="p-4 space-y-4">
+              {stage.fields.map(f => (
+                <div key={f.id}
+                  ref={el => { cardRefs.current[f.id] = el; }}
+                  className={`bg-white rounded-lg card border ${errorIds.has(f.id) ? 'err' : 'border-gray-100'} p-4`}>
+                  <Label field={f} />
+                  <HintRow field={f} />
+                  <FieldRenderer
+                    field={f}
+                    value={answers[f.id]}
+                    onChange={(v)=>update(f.id, v)}
+                    errored={errorIds.has(f.id)}
+                  />
+                  {errorIds.has(f.id) && <div className="text-xs text-red-600 mt-2">هذا السؤال مطلوب</div>}
+                </div>
+              ))}
+            </div>
+          </details>
+        ))}
+
+        {/* Generate */}
+        <div className="mt-8">
+          <button onClick={handleGenerate}
+            className="btn-primary w-full py-4 rounded-lg text-lg font-bold">
+            توليد التقرير ونسخه
+          </button>
+        </div>
+
+        {/* Report */}
+        {report && (
+          <div ref={reportRef} className="mt-6 bg-white rounded-lg card border border-gray-200 p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="font-bold text-[#111]">التقرير</div>
+              <div className="flex items-center gap-2">
+                {copied && <span className="text-green-600 text-sm">تم النسخ ✓</span>}
+                <button onClick={copyAgain} className="text-sm border border-gray-300 rounded-md px-3 py-1 hover:border-[#1e3a8a]">نسخ مرة ثانية</button>
+              </div>
+            </div>
+            <pre dir="rtl" className="whitespace-pre-wrap text-sm leading-7 text-[#111] bg-gray-50 rounded p-3 border border-gray-100 overflow-auto">{report}</pre>
+          </div>
+        )}
+
+        <div className="text-center text-xs text-[#9ca3af] mt-10">
+          إجاباتك محفوظة تلقائياً في جهازك (localStorage).
+        </div>
+      </div>
+
+      {/* Sticky generate */}
+      {showSticky && !report && (
+        <div className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t border-gray-200 p-3">
+          <div className="max-w-3xl mx-auto">
+            <button onClick={handleGenerate}
+              className="btn-primary w-full py-3 rounded-lg font-bold">
+              توليد التقرير ونسخه ({filledRequired}/{totalRequired} مطلوب)
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
